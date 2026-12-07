@@ -6,3 +6,16 @@ docs/导航方案-协作版.md
 # 本地参考资料
 /晓悟具身底盘知识库V1.1.pdf
 /晓悟具身底盘知识库V1.2.md
+
+# 运行态与可重建产物
+run/
+logs/
+venv/
+build/
+install/
+log/
+tmp/
+models/
+data/
+__pycache__/
+*.py[cod]
