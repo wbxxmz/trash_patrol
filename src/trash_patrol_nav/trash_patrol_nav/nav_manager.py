@@ -1,11 +1,17 @@
 import rclpy
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
+from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.time import Time
 from std_srvs.srv import Trigger
 
-from trash_patrol_interfaces.msg import NavArrived, NavState
+from trash_patrol_interfaces.msg import (
+    ArmReady,
+    GraspResult,
+    NavArrived,
+    NavState,
+)
 from trash_patrol_interfaces.srv import NavGoto, NavStatus
 
 from . import constants
@@ -27,12 +33,15 @@ class NavManager(Node):
         self.declare_parameter('places_file', '')
         self.declare_parameter('default_tolerance_m', 0.15)
         self.declare_parameter('state_rate_hz', 5.0)
+        self.declare_parameter('arm_ready_timeout_sec', 5.0)
         # M1 测试钩子：M2 接底盘急停与定位有效性后改为订阅
         self.declare_parameter('estop', False)
         self.declare_parameter('localization_valid', True)
 
         self._state = NavStateMachine()
         self._arrived_published = False
+        self._arm_ready_pending = False
+        self._arm_ready_deadline = None
         self._places = Places(
             self.get_parameter('places_file').value, self.get_logger())
         self._nav2 = Nav2Client(
@@ -53,10 +62,16 @@ class NavManager(Node):
 
         self.create_subscription(
             PoseWithCovarianceStamped, '/amcl_pose', self._amcl_cb, 10)
+        self.create_subscription(
+            ArmReady, '/trash_patrol/arm/ready', self._arm_ready_cb, 10)
+        self.create_subscription(
+            GraspResult, '/trash_patrol/arm/grasp_result',
+            self._grasp_result_cb, 10)
 
         rate = max(2.0, float(self.get_parameter('state_rate_hz').value))
         self.create_timer(1.0 / rate, self._publish_state)
         self.create_timer(0.2, self._check_expiry)
+        self.create_timer(0.2, self._check_arm_ready)
 
         self.get_logger().info('nav_manager 已启动，状态 IDLE')
 
@@ -98,6 +113,8 @@ class NavManager(Node):
         self._state.start(
             request.task_id, goal_desc, pose, valid_until, tolerance)
         self._arrived_published = False
+        self._arm_ready_pending = False
+        self._arm_ready_deadline = None
 
         response.accepted = True
         response.reject_code = constants.REJECT_ACCEPTED
@@ -138,8 +155,14 @@ class NavManager(Node):
 
         if status == GoalStatus.STATUS_SUCCEEDED:
             self._state.arrive()
+            timeout = max(
+                0.0, float(self.get_parameter('arm_ready_timeout_sec').value))
+            self._arm_ready_pending = True
+            self._arm_ready_deadline = (
+                self.get_clock().now() + Duration(seconds=timeout))
             self.get_logger().info(
-                f'到达目标: task={self._state.task_id} state=ARRIVED')
+                f'到达目标: task={self._state.task_id} state=ARRIVED，'
+                f'等待 arm/ready ≤{timeout:.1f}s')
             self._publish_arrived()
         elif status == GoalStatus.STATUS_CANCELED:
             self._fail(constants.DEPENDENCY_UNAVAILABLE)
@@ -155,6 +178,8 @@ class NavManager(Node):
         self._publish_zero()
         self._state.stop()
         self._arrived_published = False
+        self._arm_ready_pending = False
+        self._arm_ready_deadline = None
 
         response.success = True
         response.message = 'stopped'
@@ -214,6 +239,43 @@ class NavManager(Node):
         self._publish_zero()
         self._state.block(constants.TARGET_EXPIRED)
 
+    def _arm_ready_cb(self, msg):
+        if not self._arm_ready_pending:
+            return
+        if msg.task_id != self._state.task_id:
+            return
+        if not msg.ready:
+            self.get_logger().warning(
+                f'arm/ready 未就绪: task={msg.task_id} reason={msg.reason}')
+            return
+
+        self._arm_ready_pending = False
+        self._arm_ready_deadline = None
+        self.get_logger().info(
+            f'收到 arm/ready: task={msg.task_id} ready=True')
+
+    def _grasp_result_cb(self, msg):
+        if msg.task_id != self._state.task_id:
+            return
+        self.get_logger().info(
+            f'收到 grasp_result: task={msg.task_id} result={msg.result} '
+            f'failure={msg.failure_reason} retry={msg.retry_index}')
+
+    def _check_arm_ready(self):
+        if not self._arm_ready_pending:
+            return
+        if self._state.state != constants.ARRIVED:
+            self._arm_ready_pending = False
+            self._arm_ready_deadline = None
+            return
+        if (self._arm_ready_deadline is not None
+                and self.get_clock().now() > self._arm_ready_deadline):
+            self._arm_ready_pending = False
+            self._arm_ready_deadline = None
+            self.get_logger().error(
+                f'arm/ready 超时: task={self._state.task_id}')
+            self._fail(constants.TIMEOUT)
+
     def _amcl_cb(self, msg):
         self._state.update_pose(msg.header, msg.pose.pose)
 
@@ -231,6 +293,8 @@ class NavManager(Node):
 
     def _fail(self, code):
         self._state.fail(code)
+        self._arm_ready_pending = False
+        self._arm_ready_deadline = None
         self._publish_zero()
         self.get_logger().error(
             f'导航失败: task={self._state.task_id} '
