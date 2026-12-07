@@ -1,10 +1,10 @@
 # 导航状态与错误码，对应接口契约 v1.0
-IDLE = 0
-NAVIGATING = 1
-ARRIVED = 2
-BLOCKED = 3
-RECOVERING = 4
-FAILED = 5
+IDLE = 0        # 空闲：未接受任务，可接新 goto
+NAVIGATING = 1  # 导航中：已受理目标，Nav2 正在执行
+ARRIVED = 2     # 已到达：等待 arm/ready，期间底盘保持静止
+BLOCKED = 3     # 受阻：目标过期等，等待重新下发或取消
+RECOVERING = 4  # 恢复中：清代价地图/旋转/后退等自恢复
+FAILED = 5      # 失败终态：需 stop 复位后才能接新任务
 
 OK = 0
 GOAL_UNREACHABLE = 1001
