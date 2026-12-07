@@ -76,7 +76,8 @@ wait_ready() {
   case "$role" in
     sim)
       for i in $(seq 1 60); do
-        timeout 3 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && return 0
+        # 必须精确匹配 active，避免把 inactive 误判为就绪
+        timeout 3 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q '^active' && return 0
         sleep 1
       done
       ;;

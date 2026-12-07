@@ -8,6 +8,7 @@ def generate_launch_description():
             package='trash_patrol_arm_mock',
             executable='arm_mock',
             name='arm_mock',
+            namespace='trash_patrol',
             parameters=[{'use_sim_time': True}],
             output='screen',
         ),

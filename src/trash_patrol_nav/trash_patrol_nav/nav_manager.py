@@ -89,7 +89,10 @@ class NavManager(Node):
                 response, constants.REJECT_LOCALIZATION_LOST)
 
         now = self.get_clock().now()
-        if request.valid_until.sec == 0 and request.valid_until.nanosec == 0:
+        # 负值或零值视为无效/过期，避免 Time.from_msg 抛出异常导致节点退出
+        if (request.valid_until.sec < 0
+                or (request.valid_until.sec == 0
+                    and request.valid_until.nanosec == 0)):
             return self._reject(response, constants.REJECT_EXPIRED)
         valid_until = Time.from_msg(request.valid_until)
         if valid_until <= now:
@@ -150,7 +153,8 @@ class NavManager(Node):
         self._state.update_remaining(remaining_m)
 
     def _on_result(self, status):
-        if self._state.state == constants.IDLE:
+        # IDLE：已主动停止；BLOCKED：已被过期逻辑取消，忽略 Nav2 的取消回执
+        if self._state.state in (constants.IDLE, constants.BLOCKED):
             return
 
         if status == GoalStatus.STATUS_SUCCEEDED:

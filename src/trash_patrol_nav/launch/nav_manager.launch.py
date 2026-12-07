@@ -13,6 +13,7 @@ def generate_launch_description():
             package='trash_patrol_nav',
             executable='nav_manager',
             name='nav_manager',
+            namespace='trash_patrol',
             parameters=[{
                 'use_sim_time': True,
                 'places_file': os.path.join(
