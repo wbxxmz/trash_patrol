@@ -7,6 +7,8 @@ install(DIRECTORY
   urdf
   worlds
   launch
+  maps
+  config
   DESTINATION share/${PROJECT_NAME}
 )
 
