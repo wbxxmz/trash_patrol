@@ -8,7 +8,8 @@ class Nav2Client:
         self._on_feedback = on_feedback
         self._on_result = on_result
         self._on_rejected = on_rejected
-        self._client = ActionClient(node, NavigateToPose, 'navigate_to_pose')
+        # 绝对名：节点已置于 /trash_patrol 命名空间，相对名会解析错位置
+        self._client = ActionClient(node, NavigateToPose, '/navigate_to_pose')
         self._goal_handle = None
 
     def send(self, pose):
