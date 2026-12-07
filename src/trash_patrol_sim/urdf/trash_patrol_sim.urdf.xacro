@@ -136,6 +136,20 @@
 
   <gazebo reference="base_link">
     <material>Gazebo/Orange</material>
+    <sensor type="contact" name="base_contact">
+      <always_on>true</always_on>
+      <update_rate>20</update_rate>
+      <contact>
+        <collision>base_link_collision</collision>
+      </contact>
+      <plugin name="bumper" filename="libgazebo_ros_bumper.so">
+        <ros>
+          <namespace>/trash_patrol/sim</namespace>
+          <remapping>bumper_states:=bumper</remapping>
+        </ros>
+        <bumper_topic_name>bumper</bumper_topic_name>
+      </plugin>
+    </sensor>
   </gazebo>
   <gazebo reference="left_wheel_link">
     <material>Gazebo/Black</material>

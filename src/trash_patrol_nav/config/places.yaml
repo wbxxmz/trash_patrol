@@ -15,3 +15,15 @@ places:
     x: -3.0
     y: 0.0
     yaw: 0.0
+  sim_box1_far:
+    x: 3.8
+    y: 1.8
+    yaw: 0.0
+  sim_cyl_far:
+    x: -2.0
+    y: 3.2
+    yaw: 0.0
+  sim_box2_far:
+    x: 1.0
+    y: -3.0
+    yaw: 0.0
