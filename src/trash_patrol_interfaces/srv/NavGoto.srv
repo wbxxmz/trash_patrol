@@ -1,0 +1,12 @@
+# IF-03 任务编排 -> 导航
+uint8 level                          # 0=L0 1=L1 2=L2 3=L3
+string task_id
+string place_name                    # L1/L3 必填
+geometry_msgs/PoseStamped target     # L2 必填，map 系
+float32 tolerance_m                  # 到达容差，默认 0.15
+builtin_interfaces/Time valid_until  # 必填
+---
+bool accepted
+string task_id
+uint8 reject_code                    # 0=接受 1=busy 2=unknown_place 3=expired
+                                     # 4=invalid_pose 5=estop 6=localization_lost

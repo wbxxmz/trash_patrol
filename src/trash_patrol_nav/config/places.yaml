@@ -1,0 +1,17 @@
+places:
+  collection_point:
+    x: 0.0
+    y: 0.0
+    yaw: 0.0
+  start:
+    x: 0.0
+    y: 0.0
+    yaw: 0.0
+  search_area:
+    x: 3.0
+    y: 0.0
+    yaw: 0.0
+  inspection_point:
+    x: -3.0
+    y: 0.0
+    yaw: 0.0
