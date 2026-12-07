@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ITERATIONS="${ITERATIONS:-10}"
+BAG="${BAG:-0}"   # BAG=1 时额外录制 rosbag 作为 T1.6 证据
 LOG_DIR="$ROOT/logs/t1.5/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$LOG_DIR" "$ROOT/run"
 
@@ -19,11 +20,12 @@ set -u
 NAV2_PID=""
 NAV_PID=""
 ARM_PID=""
+BAG_PID=""
 
 cleanup() {
-  kill -INT "$ARM_PID" "$NAV_PID" "$NAV2_PID" 2>/dev/null || true
+  kill -INT "$BAG_PID" "$ARM_PID" "$NAV_PID" "$NAV2_PID" 2>/dev/null || true
   sleep 2
-  kill -TERM "$ARM_PID" "$NAV_PID" "$NAV2_PID" 2>/dev/null || true
+  kill -TERM "$BAG_PID" "$ARM_PID" "$NAV_PID" "$NAV2_PID" 2>/dev/null || true
   wait 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -89,6 +91,18 @@ if [ "$READY" -ne 1 ]; then
   echo "nav_manager 未就绪，日志尾部："
   tail -n 40 "$LOG_DIR/nav_manager.log"
   exit 1
+fi
+
+if [ "$BAG" = "1" ]; then
+  ros2 bag record -o "$LOG_DIR/bag" \
+    /trash_patrol/nav/state \
+    /trash_patrol/nav/arrived \
+    /trash_patrol/arm/ready \
+    /trash_patrol/arm/grasp_result \
+    /cmd_vel /odom /scan /amcl_pose \
+    > "$LOG_DIR/rosbag.log" 2>&1 &
+  BAG_PID=$!
+  sleep 2
 fi
 
 sleep 2
