@@ -41,7 +41,7 @@ NAV2_PID=$!
 
 BT_ACTIVE=0
 for _ in $(seq 1 60); do
-  if ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active; then
+  if timeout 3 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active; then
     BT_ACTIVE=1
     break
   fi
@@ -55,8 +55,8 @@ fi
 
 LOCALIZED=0
 for _ in $(seq 1 60); do
-  if ros2 lifecycle get /amcl 2>/dev/null | grep -q active \
-    && ros2 lifecycle get /map_server 2>/dev/null | grep -q active; then
+  if timeout 3 ros2 lifecycle get /amcl 2>/dev/null | grep -q active \
+    && timeout 3 ros2 lifecycle get /map_server 2>/dev/null | grep -q active; then
     LOCALIZED=1
     break
   fi
@@ -78,8 +78,8 @@ ARM_PID=$!
 
 READY=0
 for _ in $(seq 1 30); do
-  if ros2 service list 2>/dev/null | grep -q '/trash_patrol/nav/goto' \
-    && ros2 service list 2>/dev/null | grep -q '/trash_patrol/nav/status'; then
+  if timeout 3 ros2 service list 2>/dev/null | grep -q '/trash_patrol/nav/goto' \
+    && timeout 3 ros2 service list 2>/dev/null | grep -q '/trash_patrol/nav/status'; then
     READY=1
     break
   fi
