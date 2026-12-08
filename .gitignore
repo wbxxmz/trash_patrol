@@ -19,3 +19,5 @@ models/
 data/
 __pycache__/
 *.py[cod]
+# 厂商 SDK 与下载物（非开源，严禁入库）
+downloads/
