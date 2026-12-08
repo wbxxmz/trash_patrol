@@ -9,6 +9,7 @@ from .constants import (
     IDLE,
     NAVIGATING,
     OK,
+    RECOVERING,
 )
 from .geometry import copy_pose, distance
 
@@ -35,6 +36,7 @@ class NavStateMachine:
         self.tolerance_m = 0.0
         self.current_pose = PoseStamped()
         self.current_pose.header.frame_id = 'map'
+        self.recovery_attempts = 0
 
     def can_accept_goal(self):
         return self.state in (IDLE, ARRIVED)
@@ -50,6 +52,7 @@ class NavStateMachine:
         self.remaining_m = distance(
             self.current_pose.pose, target_pose.pose)
         self.tolerance_m = tolerance_m
+        self.recovery_attempts = 0
 
     def update_pose(self, header, pose):
         self.current_pose.header = header
@@ -68,6 +71,13 @@ class NavStateMachine:
         self.state = BLOCKED
         self.error_code = error_code
 
+    def recover(self, attempt):
+        self.state = RECOVERING
+        self.recovery_attempts = attempt
+
+    def resume(self):
+        self.state = NAVIGATING
+
     def fail(self, error_code):
         self.state = FAILED
         self.error_code = error_code
@@ -82,10 +92,11 @@ class NavStateMachine:
         self.target_pose = None
         self.valid_until = None
         self.tolerance_m = 0.0
+        self.recovery_attempts = 0
 
     def is_expired(self, now):
         return (
-            self.state == NAVIGATING
+            self.state in (NAVIGATING, RECOVERING)
             and self.valid_until is not None
             and now > self.valid_until
         )

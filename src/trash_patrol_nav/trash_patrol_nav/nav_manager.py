@@ -1,6 +1,8 @@
 import rclpy
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
+from nav2_msgs.srv import ClearEntireCostmap
+from nav_msgs.msg import Path
 from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.time import Time
@@ -34,6 +36,9 @@ class NavManager(Node):
         self.declare_parameter('default_tolerance_m', 0.15)
         self.declare_parameter('state_rate_hz', 5.0)
         self.declare_parameter('arm_ready_timeout_sec', 5.0)
+        # 契约 §3.5：清代价地图/旋转/后退，最多 3 次，仍失败上报 E1003
+        self.declare_parameter('max_recovery_attempts', 3)
+        self.declare_parameter('recovery_delay_sec', 1.0)
         # M1 测试钩子：M2 接底盘急停与定位有效性后改为订阅
         self.declare_parameter('estop', False)
         self.declare_parameter('localization_valid', True)
@@ -42,6 +47,9 @@ class NavManager(Node):
         self._arrived_published = False
         self._arm_ready_pending = False
         self._arm_ready_deadline = None
+        self._feedback_seen = False
+        self._plan_seen = False
+        self._recovery_resend_at = None
         self._places = Places(
             self.get_parameter('places_file').value, self.get_logger())
         self._nav2 = Nav2Client(
@@ -64,14 +72,25 @@ class NavManager(Node):
             PoseWithCovarianceStamped, '/amcl_pose', self._amcl_cb, 10)
         self.create_subscription(
             ArmReady, '/trash_patrol/arm/ready', self._arm_ready_cb, 10)
+        self.create_subscription(Path, '/plan', self._plan_cb, 10)
         self.create_subscription(
             GraspResult, '/trash_patrol/arm/grasp_result',
             self._grasp_result_cb, 10)
+
+        self._clear_clients = [
+            self.create_client(
+                ClearEntireCostmap,
+                '/global_costmap/clear_entirely_global_costmap'),
+            self.create_client(
+                ClearEntireCostmap,
+                '/local_costmap/clear_entirely_local_costmap'),
+        ]
 
         rate = max(2.0, float(self.get_parameter('state_rate_hz').value))
         self.create_timer(1.0 / rate, self._publish_state)
         self.create_timer(0.2, self._check_expiry)
         self.create_timer(0.2, self._check_arm_ready)
+        self.create_timer(0.2, self._check_recovery)
 
         self.get_logger().info('nav_manager 已启动，状态 IDLE')
 
@@ -118,6 +137,9 @@ class NavManager(Node):
         self._arrived_published = False
         self._arm_ready_pending = False
         self._arm_ready_deadline = None
+        self._feedback_seen = False
+        self._plan_seen = False
+        self._recovery_resend_at = None
 
         response.accepted = True
         response.reject_code = constants.REJECT_ACCEPTED
@@ -150,11 +172,13 @@ class NavManager(Node):
         return None, constants.REJECT_INVALID_POSE
 
     def _on_feedback(self, remaining_m):
+        self._feedback_seen = True
         self._state.update_remaining(remaining_m)
 
     def _on_result(self, status):
-        # IDLE：已主动停止；BLOCKED：已被过期逻辑取消，忽略 Nav2 的取消回执
-        if self._state.state in (constants.IDLE, constants.BLOCKED):
+        # IDLE：已主动停止；BLOCKED：已被过期逻辑取消；RECOVERING：已进入恢复流程
+        if self._state.state in (
+                constants.IDLE, constants.BLOCKED, constants.RECOVERING):
             return
 
         if status == GoalStatus.STATUS_SUCCEEDED:
@@ -171,7 +195,63 @@ class NavManager(Node):
         elif status == GoalStatus.STATUS_CANCELED:
             self._fail(constants.DEPENDENCY_UNAVAILABLE)
         else:
+            self._handle_abort()
+
+    def _plan_cb(self, msg):
+        del msg
+        if self._state.state == constants.NAVIGATING:
+            self._plan_seen = True
+
+    def _handle_abort(self):
+        # 未产生任何全局路径（规划层失败）且尚未恢复：目标不可达 E1001；
+        # 已实际执行过则按契约 §3.5 有界恢复，3 次耗尽后 E1003。
+        if not self._plan_seen and self._state.recovery_attempts == 0:
             self._fail(constants.GOAL_UNREACHABLE)
+            return
+
+        max_attempts = max(
+            1, int(self.get_parameter('max_recovery_attempts').value))
+        attempt = self._state.recovery_attempts + 1
+        if attempt > max_attempts:
+            self.get_logger().error(
+                f'恢复 {max_attempts} 次仍失败: task={self._state.task_id}')
+            self._fail(constants.RECOVERY_FAILED)
+            return
+
+        self._state.recover(attempt)
+        self._publish_zero()
+        self._clear_costmaps()
+        delay = max(
+            0.2, float(self.get_parameter('recovery_delay_sec').value))
+        self._recovery_resend_at = (
+            self.get_clock().now() + Duration(seconds=delay))
+        self.get_logger().warning(
+            f'导航受阻，进入恢复 {attempt}/{max_attempts}: '
+            f'task={self._state.task_id} state=RECOVERING')
+
+    def _clear_costmaps(self):
+        for client in self._clear_clients:
+            if not client.service_is_ready():
+                continue
+            client.call_async(ClearEntireCostmap.Request())
+
+    def _check_recovery(self):
+        if self._state.state != constants.RECOVERING:
+            return
+        if (self._recovery_resend_at is None
+                or self.get_clock().now() < self._recovery_resend_at):
+            return
+
+        self._recovery_resend_at = None
+        self._feedback_seen = False
+        self._plan_seen = False
+        if not self._nav2.send(self._state.target_pose):
+            self._fail(constants.DEPENDENCY_UNAVAILABLE)
+            return
+        self._state.resume()
+        self.get_logger().info(
+            f'恢复后重发目标: task={self._state.task_id} '
+            f'attempt={self._state.recovery_attempts} state=NAVIGATING')
 
     def _on_rejected(self):
         self._fail(constants.GOAL_UNREACHABLE)
@@ -184,6 +264,9 @@ class NavManager(Node):
         self._arrived_published = False
         self._arm_ready_pending = False
         self._arm_ready_deadline = None
+        self._feedback_seen = False
+        self._plan_seen = False
+        self._recovery_resend_at = None
 
         response.success = True
         response.message = 'stopped'
