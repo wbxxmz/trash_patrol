@@ -49,6 +49,34 @@
 - `RECOVERING` 状态未显式驱动；`E1002/E1003/E1005` 无触发路径；`error_code` 为 `uint16`（契约待会签）。详见 [M1 §4.5](阶段/M1-仿真验证.md#L193-L203)
 - `CP-M1-06/07/08/10/11` 与 `E1`～`E5` 缺独立证据，详见 [M1 回归记录 §5](test/M1-仿真回归记录.md)
 
+## [未发布] —— M3 机械臂真机（arm 分支）
+
+### 新增
+
+- ROS 2 包 `trash_patrol_arm`：机械臂真机实现，对接 IF-08/09/10，驱动天轶2.5左臂抓取
+  - 原因：M3 机械臂真机开发，替代 `trash_patrol_arm_mock` 测试桩
+  - 影响面：仅本项目；纯 DDS，无网络端口
+  - 当前状态：仅接口层模板（`arm_node.py`），内部抓取逻辑 TODO；真机依赖（`ros2_bridge_msgs` / `robotiq_2f85`）暂未在 `package.xml` 声明（仅本机 Jazzy+xos 有，团队 Humble 环境无，避免团队 build 挂）
+  - 回滚：删除 `src/trash_patrol_arm/` 并重新 `colcon build`
+
+### 服务与端口
+
+- 无新增常驻服务，无新增监听端口，无 systemd 单元
+
+### 依赖
+
+- 无新增 pip / apt 依赖（真机依赖暂不声明，见上）
+
+### 环境改动
+
+- 无
+
+### 验证
+
+- `python3 -m py_compile arm_node.py` 通过
+- `colcon build --packages-up-to trash_patrol_arm` 通过
+- 接口层冒烟：待补（启动节点 + 手动 `ros2 topic pub /trash_patrol/nav/arrived` 验证 ready/grasp_result 链路）
+
 ## [未发布] —— 模板
 
 ```markdown
