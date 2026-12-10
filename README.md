@@ -1,6 +1,6 @@
 # trash-patrol
 
-机器人自主垃圾巡检系统。当前处于 M1 仿真验证阶段。
+机器人自主垃圾巡检系统。M1 仿真验证已完成，当前处于 M2 真机基础阶段（经平台 REST 适配）。
 
 ## 目录
 
@@ -18,14 +18,21 @@
 
 ## 环境
 
-- ROS 2 Humble
-- Gazebo 11、Nav2、slam_toolbox、gazebo_ros
+开发机（本机，构建与适配层运行）：
+
+- Ubuntu 22.04 LTS、ROS 2 Humble
+- Gazebo 11、Nav2、slam_toolbox、gazebo_ros —— 仅用于 M1 仿真回归
 
 每个新终端先加载环境：
 
 ```bash
 source /opt/ros/humble/setup.bash
 ```
+
+真机（厂商整机，M2 起）：
+
+- QCS6490，ROS Foxy + 平台 Nav2 / 3D SLAM（不属本仓库）
+- 平台 REST 网关 `:9090`；本仓库只经 REST 对接，不重建图、不下发 `cmd_vel`
 
 ## 命名
 
@@ -34,8 +41,8 @@ source /opt/ros/humble/setup.bash
 
 ## 分支
 
-- `main`：主干，当前只放占位
-- `dao-hang`：导航开发分支
+- `main`：主干，含 M1 仿真与 M2 适配层
+- `dao-hang`：导航开发分支（本地保留）
 
 ## 约束
 
