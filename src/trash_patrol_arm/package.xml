@@ -3,9 +3,9 @@
 <package format="3">
   <name>trash_patrol_arm</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="yubin0813@users.noreply.github.com">nvidia</maintainer>
-  <license>TODO: License declaration</license>
+  <description>机械臂真机实现：对接 IF-08/09/10，驱动天轶2.5左臂抓取</description>
+  <maintainer email="yubin0813@users.noreply.github.com">骆裕彬</maintainer>
+  <license>Proprietary</license>
 
   <depend>rclpy</depend>
   <depend>trash_patrol_interfaces</depend>
