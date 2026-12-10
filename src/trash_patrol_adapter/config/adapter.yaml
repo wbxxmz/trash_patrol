@@ -1,0 +1,11 @@
+nav_adapter:
+  ros__parameters:
+    # 平台 REST 网关（A 板 Wi-Fi）；换板/换网只改这里
+    base_url: "http://10.42.0.142:9090"
+    request_timeout_sec: 1.0
+    poll_rate_hz: 1.0
+    # 契约 IF-06 要求 ≥2 Hz
+    state_rate_hz: 2.0
+    default_tolerance_m: 0.15
+    # 只读优先：写接口（moveto/cancel_action）确认前保持 false
+    enable_motion: false

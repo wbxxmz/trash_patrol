@@ -10,9 +10,9 @@ RUN_DIR="$ROOT/run"
 LOG_DIR="$ROOT/logs/ctl"
 LOCK_FILE="$RUN_DIR/trash-patrol-ctl.lock"
 
-ROLES="sim nav arm"
-ROLE_ORDER_START="sim nav arm"
-ROLE_ORDER_STOP="arm nav sim"
+ROLES="sim nav arm adapter"
+ROLE_ORDER_START="sim nav arm adapter"
+ROLE_ORDER_STOP="adapter arm nav sim"
 
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 
@@ -24,7 +24,8 @@ usage() {
   sim   仿真 + Nav2（trash_patrol_sim/nav2.launch.py）
   nav   导航管理（trash_patrol_nav/nav_manager.launch.py）
   arm   机械臂 mock（trash_patrol_arm_mock/arm_mock.launch.py）
-  all   全部（start 顺序 sim→nav→arm，stop 反序）
+  adapter  集成适配层（trash_patrol_adapter/adapter.launch.py，真机 REST，默认只读；不并入 all）
+  all   全部（start 顺序 sim→nav→arm，stop 反序；不含 adapter）
 
 示例:
   $(basename "$0") start
@@ -41,6 +42,7 @@ launch_cmd() {
     sim) echo "ros2 launch trash_patrol_sim nav2.launch.py gui:=false" ;;
     nav) echo "ros2 launch trash_patrol_nav nav_manager.launch.py" ;;
     arm) echo "ros2 launch trash_patrol_arm_mock arm_mock.launch.py" ;;
+    adapter) echo "ros2 launch trash_patrol_adapter adapter.launch.py" ;;
     *) return 1 ;;
   esac
 }
@@ -56,6 +58,7 @@ pid_is_mine() {
     sim) [[ "$cmd" == *"trash_patrol_sim"* ]] ;;
     nav) [[ "$cmd" == *"trash_patrol_nav"* ]] ;;
     arm) [[ "$cmd" == *"trash_patrol_arm_mock"* ]] ;;
+    adapter) [[ "$cmd" == *"trash_patrol_adapter"* ]] ;;
     *) return 1 ;;
   esac
 }
@@ -90,6 +93,12 @@ wait_ready() {
     arm)
       sleep 2
       return 0
+      ;;
+    adapter)
+      for i in $(seq 1 20); do
+        timeout 3 ros2 service list 2>/dev/null | grep -q '/trash_patrol/nav/status' && return 0
+        sleep 1
+      done
       ;;
   esac
   return 1
@@ -218,7 +227,8 @@ main() {
 
   local targets
   if [ "$role" = "all" ]; then
-    targets="$ROLES"
+    # all 只含仿真/导航/机械臂；adapter 仅真机单独启停，避免与 nav 抢服务
+    targets="sim nav arm"
   else
     targets="$role"
   fi

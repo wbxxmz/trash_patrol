@@ -1,0 +1,26 @@
+# 契约冻结值（IF-03/05/06），与 trash_patrol_nav/constants.py 保持一致
+# 适配层独立实现，复制同一套常量，避免跨包耦合
+
+IDLE = 0        # 空闲
+NAVIGATING = 1  # 导航中（平台动作非 idle）
+ARRIVED = 2     # 已到达（等待机械臂，本骨架暂不主动置位）
+BLOCKED = 3     # 受阻
+RECOVERING = 4  # 恢复中
+FAILED = 5      # 失败终态
+
+OK = 0
+GOAL_UNREACHABLE = 1001
+LOCALIZATION_LOST = 1002
+RECOVERY_FAILED = 1003
+TARGET_EXPIRED = 1004
+ESTOP = 1005
+TIMEOUT = 1006
+DEPENDENCY_UNAVAILABLE = 1010
+
+REJECT_ACCEPTED = 0
+REJECT_BUSY = 1
+REJECT_UNKNOWN_PLACE = 2
+REJECT_EXPIRED = 3
+REJECT_INVALID_POSE = 4
+REJECT_ESTOP = 5
+REJECT_LOCALIZATION_LOST = 6
